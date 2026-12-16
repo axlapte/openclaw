@@ -15,6 +15,7 @@ import {
 } from "../test-helpers/gateway-client.ts";
 import "../test-helpers/app-sidebar-suite.ts";
 import { settleLitElement } from "../test-helpers/lit-settle.ts";
+import { mockDocumentVisibility } from "../test-helpers/mock-cleanup.ts";
 import {
   refreshSessionCatalogsLive,
   SessionCatalogLiveState,
@@ -145,6 +146,33 @@ it("reauthorizes the expanded window before Load More and withdraws it on failur
   expect(owner.sessionCatalogs[0]?.hosts[0]?.nextCursor).toBe("still-more");
 });
 
+it.each([true, false])(
+  "reports a host update outside Sessions only to the window that owns the badge (%s)",
+  async (active) => {
+    const list = createDeferred<ReturnType<typeof fresh>>();
+    const request = createGatewayRequestMock()
+      .mockResolvedValueOnce(fresh(["unread"]))
+      .mockReturnValueOnce(list.promise);
+    const { owner, gateway, sidebar } = await mountTab(request);
+    const report = vi.fn();
+    owner.context.unreadBadge = { active, report };
+    sidebar.navigationView = "online";
+    await settleLitElement(sidebar);
+    const refresh = owner.refreshSessionCatalogs();
+    await vi.advanceTimersByTimeAsync(0);
+    report.mockClear();
+    gateway.publishEvent("sessions.catalog.host", {
+      agentId: "main",
+      progressId: (request.mock.calls[1]![1] as { progressId: string }).progressId,
+      catalog: fresh(["other"]).catalogs[0],
+    });
+    expectRows(owner, ["other"]);
+    expect(report).toHaveBeenCalledTimes(active ? 1 : 0);
+    list.resolve(fresh(["other"]));
+    await refresh;
+  },
+);
+
 it("replays an expanded window when a fresh host arrives after the aggregate response", async () => {
   const pendingPage = fresh([]);
   pendingPage.catalogs[0]!.hosts[0]!.pending = true;
@@ -166,6 +194,51 @@ it("replays an expanded window when a fresh host arrives after the aggregate res
   await vi.advanceTimersByTimeAsync(0);
   expectRows(owner, ["new-head", "new-deep"]);
 });
+
+it.each([
+  { trigger: "a host update", active: true },
+  { trigger: "a host update", active: false },
+  { trigger: "a refresh already running", active: true },
+  { trigger: "a refresh already running", active: false },
+])(
+  "reloads expanded pages in a covered window after $trigger only for the badge ($active)",
+  async ({ trigger, active }) => {
+    const setVisibility = mockDocumentVisibility();
+    const list = createDeferred<ReturnType<typeof fresh>>();
+    const request = createGatewayRequestMock()
+      .mockResolvedValueOnce(fresh(["old-head"], "next"))
+      .mockResolvedValueOnce(fresh(["old-head"], "next"))
+      .mockResolvedValueOnce(fresh(["old-deep"]))
+      .mockReturnValueOnce(list.promise)
+      .mockResolvedValueOnce(fresh(["new-deep"]));
+    const { owner, gateway } = await mountTab(request);
+    owner.context.unreadBadge = { active, report: vi.fn() };
+    await loadMoreSessionCatalog(owner, "codex");
+    const refresh = owner.refreshSessionCatalogs();
+    await vi.advanceTimersByTimeAsync(0);
+    const { progressId } = request.mock.calls[3]![1] as { progressId: string };
+    const head = fresh(["new-head"], "next");
+    if (trigger === "a host update") {
+      const pendingPage = fresh([]);
+      pendingPage.catalogs[0]!.hosts[0]!.pending = true;
+      list.resolve(pendingPage);
+      await refresh;
+      setVisibility("hidden");
+      gateway.publishEvent("sessions.catalog.host", {
+        agentId: "main",
+        progressId,
+        catalog: head.catalogs[0],
+      });
+    } else {
+      setVisibility("hidden");
+      list.resolve(head);
+      await refresh;
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    expect(request).toHaveBeenCalledTimes(active ? 5 : 4);
+    expectRows(owner, active ? ["new-head", "new-deep"] : []);
+  },
+);
 
 it("matches the first observed fresh host with linear ID reads even without expanded pages", async () => {
   const entries = Array.from({ length: 32 }, (_, index) => ({
@@ -203,6 +276,7 @@ it("matches the first observed fresh host with linear ID reads even without expa
     catalogs: () => observed,
     pageDepths: new Map(),
     connected: () => false,
+    canRequestPages: () => true,
     withdrawPrevious: vi.fn(),
     applyFinal: (catalogs) => {
       result = catalogs;

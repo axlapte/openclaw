@@ -393,6 +393,7 @@ export async function refreshSessionCatalogsLive(params: {
   catalogs: () => SessionCatalog[];
   pageDepths: ReadonlyMap<string, number>;
   connected: () => boolean;
+  canRequestPages: () => boolean;
   withdrawPrevious: () => void;
   applyFinal: (catalogs: SessionCatalog[]) => void;
   continueRefresh: () => Promise<void>;
@@ -442,7 +443,7 @@ export async function refreshSessionCatalogsLive(params: {
         profileRelation: params.profileRelation,
         pageDepths,
         isCurrent: requestIsCurrent,
-        canRequestPage: () => requestIsCurrent() && document.visibilityState !== "hidden",
+        canRequestPage: () => requestIsCurrent() && params.canRequestPages(),
       });
       if (!requestIsCurrent()) {
         return;

@@ -177,6 +177,10 @@ function visibleSessionCatalogClient(owner: SessionCatalogDataOwner): GatewayBro
   return owner.sessionCatalogGatewayClient();
 }
 
+function canRequestExpandedCatalogPages(owner: SessionCatalogDataOwner): boolean {
+  return document.visibilityState !== "hidden" || owner.context.unreadBadge?.active === true;
+}
+
 function refreshSessionCatalogsInBackground(owner: SessionCatalogDataOwner): Promise<void> {
   const context = owner.context;
   const scope = owner.sessionCatalogLive.refreshScope;
@@ -279,7 +283,7 @@ export function applySessionCatalogHostEvent(
   if (update.replay) {
     void replayFreshSessionCatalogHost(owner, update.replay);
   }
-  if (owner.sessionCatalogRowsVisible) {
+  if (owner.sessionCatalogRowsVisible || owner.context.unreadBadge?.active) {
     owner.requestSessionDataUpdate();
   }
 }
@@ -325,7 +329,7 @@ async function replayFreshSessionCatalogHost(
     profileRelation: owner.sessionCatalogProfileRelation,
     pageDepths: owner.sessionCatalogPageDepths,
     isCurrent,
-    canRequestPage: () => isCurrent() && document.visibilityState !== "hidden",
+    canRequestPage: () => isCurrent() && canRequestExpandedCatalogPages(owner),
   });
   if (isCurrent() && replayed?.hosts[0]) {
     replaceHost(replayed.hosts[0]);
@@ -369,6 +373,7 @@ export async function refreshSessionCatalogs(owner: SessionCatalogDataOwner): Pr
     catalogs: () => owner.sessionCatalogs,
     pageDepths: owner.sessionCatalogPageDepths,
     connected: () => owner.isSessionDataHostConnected,
+    canRequestPages: () => canRequestExpandedCatalogPages(owner),
     withdrawPrevious: () => {
       owner.loadingMoreSessionCatalogIds = new Set();
       withdrawFreshSessionCatalogs(owner);
