@@ -29,6 +29,7 @@ type ReadingPositionHost = {
   readonly scrollElement: HTMLDivElement | null;
   readonly contentElement: HTMLDivElement | null;
   readonly followsEnd: boolean;
+  readonly canFollowEnd: boolean;
 };
 
 type Anchor = {
@@ -213,6 +214,7 @@ export class TranscriptReadingPosition {
     if (!element?.clientHeight) {
       return;
     }
+    this.reveal();
     const { virtualizer, offsetState, layout, initialRange } = this.host;
     if (!initialRange.pending) {
       offsetState.syncNativeOffset?.(true);
@@ -542,6 +544,23 @@ export class TranscriptReadingPosition {
     return painted(row) ? row.getBoundingClientRect().top + anchor.rowOffset : null;
   }
 
+  hide(): void {
+    const { offsetState } = this.host;
+    offsetState.hiddenOffset ??= offsetState.readNativeOffset?.() ?? null;
+  }
+
+  reveal(): void {
+    const { offsetState, initialRange } = this.host;
+    const offset = offsetState.hiddenOffset;
+    if (offset === null || !this.host.scrollElement?.clientHeight) {
+      return;
+    }
+    offsetState.hiddenOffset = null;
+    if (!initialRange.pending && (!offsetState.hasPendingCommand || this.host.canFollowEnd)) {
+      this.scrollTo(this.host.canFollowEnd ? "end" : offset);
+    }
+  }
+
   queueReconcile(): void {
     this.host.renderer.queueAfterCommit(this.reconcile);
   }
@@ -551,6 +570,7 @@ export class TranscriptReadingPosition {
     if (!element?.clientHeight) {
       return;
     }
+    this.reveal();
     if (!this.ownsReader) {
       if (!this.anchor?.pinned) {
         this.capture();
