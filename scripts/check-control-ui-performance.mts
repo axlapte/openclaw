@@ -56,7 +56,8 @@ const controlUiPerformanceBudgets = {
   // New Notifications since the last visit: +1,290 B gzip, measured on the PR head over main 017fc930 (head 1,364,713 B), including 172 B for the list of kinds a visit marks seen; the badge must be right on first paint, and the seen-state module loads after boot.
   chatBootJsGzipBytes: 1_363_758 + 1_290,
   // New Notifications since the last visit on the new-session page: +1,017 B gzip, measured in CI on the PR head over main e50fec61 (head 831,690 B); the same badge code as chat boot.
-  newBootJsGzipBytes: 831_030 + 1_017,
+  // Personal New session recents: +455 B gzip, measured on the PR head over main 652f7389 (head 832,674 B), which was already 172 B over; raised by the 627 B over.
+  newBootJsGzipBytes: 831_030 + 1_017 + 627,
   startupCssRequests: 1,
   startupJsGzipBytes: 325_131,
   startupCssGzipBytes: 50 * KIB,
@@ -65,7 +66,8 @@ const controlUiPerformanceBudgets = {
   // Vyctor approved the Activity home and person profile (2026-12-11): on main
   // 0bbfa8c51950, measured 355,646 B gzip / 1,815,399 B raw, with no added headroom.
   // New Notifications row dots: +78 B gzip on the PR head over main 044e0190 (head 356,229 B), which left 8 B below the ceiling; raised by the 70 B over.
-  totalCssGzipBytes: 355_717,
+  // New session recents rows: +72 B gzip on the PR head over main 652f7389 (head 356,300 B), which left 1 B below the ceiling; raised by the 71 B over.
+  totalCssGzipBytes: 355_788,
   totalCssRawBytes: 1_815_399,
 } satisfies Record<string, number>;
 controlUiPerformanceBudgets.totalCssGzipBytes += 512;
